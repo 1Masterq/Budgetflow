@@ -338,6 +338,51 @@ function renameBudget(id) {
   updateActiveBudgetHeading();
 }
 
+async function shareBudget(id) {
+  const selectedBudget = budgets.find((entry) => entry.id === id);
+  if (!selectedBudget) {
+    return;
+  }
+
+  const totalSpent = selectedBudget.items.reduce((sum, item) => sum + item.quantity * item.amount, 0);
+  const itemLines = selectedBudget.items.length
+    ? selectedBudget.items.map((item) => `- ${item.name} x ${item.quantity}: ${formatMoney(item.quantity * item.amount)}`)
+    : ["- No items added"];
+  const text = [
+    selectedBudget.name,
+    `Budget: ${formatMoney(selectedBudget.amount)}`,
+    `Spent: ${formatMoney(totalSpent)}`,
+    `Remaining: ${formatMoney(selectedBudget.amount - totalSpent)}`,
+    "",
+    "Items:",
+    ...itemLines,
+  ].join("\n");
+  const shareData = { title: `${selectedBudget.name} budget`, text };
+
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share(shareData);
+      return;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return;
+      }
+    }
+  }
+
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(text);
+      alert("Budget summary copied. Paste it into the app you want to share with.");
+      return;
+    } catch (error) {
+      console.warn("Could not copy budget summary:", error);
+    }
+  }
+
+  window.prompt("Copy this budget summary to share it:", text);
+}
+
 function createId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -573,6 +618,15 @@ function updateSavedBudgets() {
       showDashboard();
     });
 
+    const shareButton = document.createElement("button");
+    shareButton.type = "button";
+    shareButton.textContent = "Share";
+    shareButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      menu.classList.add("hidden");
+      shareBudget(entry.id);
+    });
+
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
     deleteButton.className = "danger-action";
@@ -583,7 +637,7 @@ function updateSavedBudgets() {
       deleteBudget(entry.id);
     });
 
-    menu.append(renameButton, editButton, deleteButton);
+    menu.append(renameButton, editButton, shareButton, deleteButton);
     menuButton.addEventListener("click", (event) => {
       event.stopPropagation();
       const isOpen = !menu.classList.contains("hidden");
